@@ -40,11 +40,14 @@ Look for exactly these, they are what has actually been lost before:
   These never survive compaction and always cost the same hour twice.
 - **State that contradicts the code.** Something running, migrated, deployed or killed
   that no file records.
-- **Undrained feedback on a linear-native project.** A project with `linearUrl` set keeps
-  its tasks in Linear; darbar holds only history and the gabbar feedback intake. If this
-  session saw feedback rows arrive there and did not carry them into Linear (comment on
-  the right ticket, or a new labelled issue) and resolve them, that queue is invisible to
-  everyone working in Linear: drain it now, or say in the report exactly which rows wait.
+- **Received tasks not carried into Linear.** An orchestrator with `linearUrl` set keeps
+  its tasks in Linear; darbar holds only history and the inbox handoff. If this session
+  received tasks there and did not carry them into Linear (comment on the right ticket, or
+  a new labelled issue) and close them, they are invisible to everyone working in Linear:
+  carry them now, or say in the report exactly which tasks wait.
+- **A decision on a received task made only in chat.** Do it, ask Raj, or cancel with a
+  reason lives on the task as status and `notes`. A decision that exists only in the
+  conversation is lost, and the task reads as undecided.
 - **Blocked work and what it waits on**, named as a person or an event, not "later".
 - **Anything you told Raj you would do next.** An intention in prose is not a plan.
 
@@ -54,9 +57,9 @@ Where each goes:
 |---|---|
 | pending work, however small | a task row (`backlog`/`todo`) |
 | why a route was taken | `description` or `notes` on the row it concerns |
-| a durable rule about how to work | the project charter, so lanes read it too |
+| a durable rule about how to work | the orchestrator charter, so the crew reads it too |
 | a gotcha about this machine or repo | the repo's agent-instruction file, in one line — `CLAUDE.md` under Claude Code, `AGENTS.md` under Codex. Write it where the harness you are in will read it back, or it is a note to nobody |
-| a fact about Raj's preferences | your harness's own memory, not the board |
+| a durable fact, such as Raj's preferences | `remember`, in the tier `darbar-project-init` describes (global, or this orchestrator's), not the board |
 
 **File it, do not describe it.** "Worth remembering that X" in your reply is exactly the
 thing that will not survive.
@@ -90,8 +93,8 @@ sentence is the finding. Put it in the report instead and let Raj say yes.
 ### Filing onto a board other people read
 
 **On a shared or company-facing board, propose before you write.** DAR is Raj's own
-infrastructure board and you may file there freely. Anything with human stakeholders — a
-linear-native project, a Linear team, any board colleagues open — is different: a ticket
+infrastructure board and you may file there freely. Anything colleagues read (a
+linear-native orchestrator, a Linear team, any board colleagues open) is different: a ticket
 there is a message to other people, and three speculative ones filed at compaction time
 are noise they have to triage.
 
@@ -113,7 +116,7 @@ and nothing longer:
 filed:    DAR-2xx <title>, DAR-2xx <title>   (or: nothing was conversation-only)
 proposed: <one line each, awaiting your yes>  (omit the line when there are none)
 asking:   <a question you asked that never got answered>  (omit when there are none)
-board:    N open · M pending feedback
+board:    N open · M received and undecided
 git:      N dirty · N unpushed  (name them if unpushed > 0)
 procs:    any DOWN, or "all up"
 safe to compact
@@ -133,7 +136,7 @@ worse than no handoff, because the next session trusts it.
 **State comes back on its own; doctrine does not.** The `SessionStart` hook on
 `matcher: "compact"` prints the snapshot into the fresh context automatically, because
 SessionStart stdout enters context and PreCompact stdout does not. That covers the board,
-git and processes. It does not cover how the project is run: the operating manual was a
+git and processes. It does not cover how the orchestrator is run: the operating manual was a
 skill body, and a skill body is exactly what a summary drops.
 
 So the other half of the pair is `darbar-resume`, and the hook tells the fresh session to

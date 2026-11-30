@@ -1,6 +1,6 @@
 ---
 name: darbar-tick
-description: One maintenance pass over a Darbar board, designed to be armed on a timer (a T3 scheduled task by default) so the board keeps draining when nobody is asking. Sweeps pending feedback and held reports, undispatched todos, review lanes left open after a manager reported, parents held by the done-gate, stale dispatches, duplicate review rounds, probe litter, and the three darbar processes. A tick that finds nothing prints one line and stops. Use when asked to keep working the board, drain the queue, run the loop, stop the board going idle, or check what is stuck. For bootstrapping or taking over a project, use darbar-project-init instead; that skill is the authority and this one only executes a round of it.
+description: One maintenance pass over a Darbar board, designed to be armed on a timer (a T3 scheduled task by default) so the board keeps draining when nobody is asking. Sweeps received tasks nobody has decided, undispatched todos, review lanes left open after a manager reported, parents held by the done-gate, stale dispatches, duplicate review rounds, probe litter, and the three darbar processes. A tick that finds nothing prints one line and stops. Use when asked to keep working the board, drain the queue, run the loop, stop the board going idle, or check what is stuck. For bootstrapping or taking over an orchestrator, use darbar-project-init instead; that skill is the authority and this one only executes a round of it.
 ---
 
 # Darbar tick
@@ -30,7 +30,7 @@ PROJ=DAR LIVE=DAR,MRF,ONCALL python3 ~/fafo/skills/darbar-tick/sweep.py
 ```
 
 Read-only, never writes to the board. Exit `0` clean, `1` findings, `2` the api is
-unreachable or the project does not exist.
+unreachable or the orchestrator does not exist.
 
 **Exit 0: stop here.** Say nothing beyond the one line it printed, or nothing at all.
 Do not summarise, do not restate what is fine, do not look for something to do. The
@@ -47,10 +47,10 @@ The findings the sweep can print, and what each one means, in the order it print
 
 | Finding | What is waiting |
 |---|---|
-| `DOWN gabbar` / `DOWN proxy 4800` | a process is dead. Slack intake files nothing, or a published surface is a dead link |
-| `FEEDBACK pending N` | humans and lane managers waiting on a verb |
-| `PARKED held N` | gabbar refused somebody at the stakeholder gate. Not in any feedback query, so nothing else sees it |
-| `TODO undispatched N` | the dispatch queue |
+| `DOWN gabbar` / `DOWN proxy 4800` | a process is dead. Slack intake delivers nothing, or a published surface is a dead link |
+| `FEEDBACK pending N` | lane findings and any pre-v2 feedback rows waiting on a verb |
+| `PARKED held N` | legacy: Gabbar's old stakeholder gate, which v2 removes. Expect none |
+| `TODO undispatched N` | the dispatch queue, which includes received tasks nobody has decided |
 | `LANES open N` | review children still open, with the manager each is assigned to |
 | `STALE DISPATCH` | handed to a builder over 15 minutes ago that never reported in. Assume it died |
 | `HELD IN REVIEW` | lanes all closed, parent still held. It names the feedback holding it, or says to check autoAdvance |
@@ -58,8 +58,11 @@ The findings the sweep can print, and what each one means, in the order it print
 | `BLOCKED NO REASON` | a blocked row with a null blocker, which tells a successor nothing |
 | `FEEDBACK PARKED NO TASK` | triaged or accepted with nobody on it |
 | `DUPLICATE ROUND` | a parent was pushed out of in_review and back in, so a second round of the same lane spawned. Cancel the duplicate, do not staff it |
-| `UNVOUCHED FEEDBACK AUTHORS` | open rows by a name that is not a stakeholder and not a registered agent. This is what probe litter looks like: the junk rows purged from DAR were all author `unknown` |
-| `THROWAWAY PROJECTS LEFT` | a probe project nobody deleted. There is no DELETE route; clean from mongo by projectId |
+| `UNVOUCHED FEEDBACK AUTHORS` | legacy, tied to the stakeholder roster v2 removes. Open rows by an unknown name; the junk rows purged from DAR were all author `unknown` |
+| `THROWAWAY PROJECTS LEFT` | a probe orchestrator nobody deleted. There is no DELETE route; clean from mongo by projectId |
+
+The feedback-named findings (`FEEDBACK`, `PARKED`, `UNVOUCHED`) come from the v1 sweep and will
+change with the code phase; read them as above until then.
 
 `SAME AS LAST TICK` on the header means the fingerprint of the findings is unchanged since
 the previous tick. See the stop conditions.
@@ -79,9 +82,11 @@ Cheapest and most human-facing first, so a tick that runs out of budget has alre
 the part somebody is waiting on.
 
 1. **Dead process.** Report it. Restart only a process you started, by exact pid.
-2. **Pending feedback and held reports.** Read them. File anything new as a row before
-   anything else, because the board carrying all pending work is the invariant every
-   later check depends on. Then apply verbs, subject to the human gate below.
+2. **Received tasks.** Read each `TODO undispatched` row whose `origin` names an inbox item.
+   File anything new as a row before anything else, because the board carrying all pending
+   work is the invariant every later check depends on. Then decide each received task per
+   B3 in `darbar-project-init`, subject to the human gate below. Doing it waits for step 5.
+   Pre-v2 feedback rows are reported, not triaged.
 3. **Duplicate rounds.** Cancel the extra review children with a reason in `notes`.
    Never staff them.
 4. **Silently stuck rows.** A `HELD IN REVIEW` parent needs its named feedback resolved,
@@ -91,17 +96,14 @@ the part somebody is waiting on.
 
 ### The human gate
 
-**A tick never uses `resolved`, `rejected` or `needs_clarification` unattended.** Those
-three post into a stakeholder's own Slack thread, with the resolution text as the message
-body, and the server sends it, not you. A background loop composing a reply to a human
-who is not in the room is the single worst thing this could do. The tick may use the
-silent verbs, `triaged`, `accepted`, `in_progress`, and may promote a row onto a task with
-`resolvedTaskRef`; when that task ships, the server auto-resolves and replies with a
-factual `shipped: X is done`, which is a statement about the board rather than a reply the
-loop wrote.
+**A tick never does anything outward-facing unattended**: a Slack reply, a merge, a
+release. A background loop speaking for Raj to a person who is not in the room is the
+single worst thing this could do. It also never asks Raj's question on his behalf and never
+cancels a received task, because both are decisions about Raj's ask. The tick may dispatch
+the crew on a received task that is plainly in scope under the dispatch gate.
 
-Anything needing one of the three replying verbs is collected and reported to Raj at the
-end of the tick, and the loop stops if that is all that is left.
+Anything needing an ask or a cancel is collected and reported to Raj at the end of the
+tick, and the loop stops if that is all that is left.
 
 ### The dispatch gate
 
@@ -116,7 +118,7 @@ flight, the tick does steps 1 to 4 and stops before step 5.
 - **At most 2 dispatches per tick.** A tick is a maintenance pass. If eight rows are
   waiting, the next tick takes the next two. Nothing is lost, because the board is the
   queue.
-- **At most one drain pass over pending feedback.** Do not re-read the queue after acting
+- **At most one pass over received tasks.** Do not re-read the queue after acting
   on it; the next tick does that.
 - **No subagent for the sweep.** The tick IS the cheap thing. Spawning an agent to run a
   0.25s script costs more than the script.
@@ -139,8 +141,8 @@ how many quiet ticks have passed is not a stop condition.
 3. **`SAME AS LAST TICK`.** The loop is spinning on something it cannot clear. Stop and
    report the finding. Do not try the same thing a third time.
 4. **Budget exhausted.** Stop this tick. The next one continues. This is not a loop stop.
-5. **Anything needing a human.** A replying verb, a `stakeholder_gap` parked item, a
-   blocked row whose blocker is a person. Report and stop.
+5. **Anything needing a human.** A received task that needs an ask or a cancel, a blocked
+   row whose blocker is a person. Report and stop.
 6. **Exit 2.** The api is unreachable. Stop, do not spin.
 7. **Raj says stop, or starts driving the session himself.** A human in the room does not
    need a loop, and two schedulers on one board is worse than none.

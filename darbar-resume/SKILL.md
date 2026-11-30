@@ -16,14 +16,14 @@ fi
 ```
 
 Enrollment can be repeated after a fresh context and preserves any opt-out. Passing `project` also
-binds this thread as the project's T3 thread when the project has none, so the context watcher tracks
-the board's thread even when no feedback has gone through the outbox. A project already bound keeps
+binds this thread as the orchestrator's T3 thread when it has none, so the context watcher tracks
+the board's thread. An orchestrator already bound keeps
 its thread (`projectThread` in the reply says which); rebind on purpose with `set_t3 {t3ThreadId}`. If enrollment fails,
 report it and continue resuming. Use only the current thread id from the environment.
 
 The pair is `darbar-handoff` before the lossy step, this one after. Handoff moves facts
 somewhere compaction cannot reach; this skill goes and gets them, plus the part handoff
-never had to save because it was never in the board: **how to run the project.**
+never had to save because it was never in the board: **how to run the orchestrator.**
 
 ## What a compaction actually eats, and what it does not
 
@@ -61,29 +61,32 @@ PROJ=<PREFIX> python3 ~/fafo/skills/darbar-tick/sweep.py    # what is actually s
 ```
 
 If the `SessionStart` block is already in this context and is minutes old, the snapshot is
-a re-run for nothing: skip it and read the block. Then, for the project you are running:
+a re-run for nothing: skip it and read the block. Then, for the orchestrator you are running:
 
 - `get_project_context <prefix>` — the **charter is your standing instructions**, and it
-  is per-project data in Mongo, which is exactly why it survives when a skill body does
+  is per-orchestrator data in Mongo, which is exactly why it survives when a skill body does
   not. Read it before your next move, not after.
 - `get_project_events <prefix>` — the event log is the only place that says *why* the
   board looks like this. Read it before you touch anything.
-- **The project's memory index**: `curl -s http://127.0.0.1:4899/api/memory/index?project=<prefix>`
+- **The orchestrator's memory index**: `curl -s http://127.0.0.1:4899/api/memory/index?project=<prefix>`
   (markdown, capped under 24KB). The SessionStart hook prints only the GLOBAL index, because
-  it cannot know which board a session runs; this is the per-project half, and it is the
+  it cannot know which board a session runs; this is the orchestrator-tier half, and it is the
   same page a fresh session would have read from a memory file before memory moved into
-  the graph. For anything specific, `recall` (MCP) with a query and `hops: 2`.
+  the graph. For anything specific, `recall` (MCP) with a query and `hops: 2`. Only verified facts feed
+  routing and replies; an observed one is a lead (`darbar-project-init`, Part C).
+- Tasks handed to you that nobody has decided yet (`my_tasks`, then B3 in
+  `darbar-project-init`). Another session may have decided some while you were away.
 - The row you were mid-task on, by id. Another session or a lane may have moved it while
   you were compacting.
 
-Two project-level facts to establish before dispatching anything, because both change what
+Two orchestrator-level facts to establish before dispatching anything, because both change what
 you are allowed to do:
 
-- **Is the project archived, and is it linear-native?** `linearUrl` set means Linear is the
+- **Is the orchestrator archived, and is it linear-native?** `linearUrl` set means Linear is the
   board of record: tasks live there, you have full CRUD only on issues carrying the
-  `darbar/<PREFIX>` label, and darbar holds history plus the gabbar feedback pipe. Draining
-  that feedback queue into Linear is then part of your job and nothing else does it.
-- **Which agents and lanes this project actually has**, from the registry rather than from
+  `darbar/<PREFIX>` label, and darbar holds history plus the inbox handoff. Carrying
+  received tasks into Linear is then part of your job and nothing else does it.
+- **Which crew and lanes this orchestrator actually has**, from the registry rather than from
   memory. A name you remember may have been renamed or removed while you were away.
 
 ## Step 2 — doctrine, from the authority
@@ -99,9 +102,9 @@ Read, from `~/fafo/skills/darbar-project-init/SKILL.md`:
   loss costs money rather than correctness.
 - **Part D — taking over** when the board is not in the state you left it in.
 - **Part B — lifecycles** on demand, when you are about to touch a specific one (task,
-  review lane, feedback, project, agent). Do not pull all of B in advance; it is reference,
+  review lane, received tasks, orchestrator, crew). Do not pull all of B in advance; it is reference,
   and reference read speculatively is the exact waste Part C warns about.
-- **Part A — bootstrap** never, on a resume. The project is already registered. Re-running
+- **Part A — bootstrap** never, on a resume. The orchestrator is already registered. Re-running
   intake on a live board is how a session ends up re-declaring config wholesale and
   deleting a registry it did not mean to touch.
 
@@ -110,7 +113,7 @@ trusting a line number you remember.
 
 ## Step 3 — say what you re-read, in one line
 
-Before you act, state which project you are orchestrating, what mode it is in
+Before you act, state which orchestrator you are running, what mode it is in
 (darbar-native or linear-native), and the next move. One line, not a recap. It is the
 cheapest possible check that the rehydration actually happened, and if it is wrong, Raj
 sees it before a fan-out spends anything.
